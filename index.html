@@ -201,11 +201,38 @@ function connect(e){
 }
 c.addEventListener('pointerdown', connect);
 c.addEventListener('pointermove', connect);
+// stone promenade with lamps and rose petals, so the foreground is never empty
+function walkway(t, top){
+  const depth = H - top, g = x.createLinearGradient(0, top, 0, H);
+  g.addColorStop(0, '#4a2c3a'); g.addColorStop(1, '#1d1020');
+  x.fillStyle = g; x.fillRect(0, top, W, depth);
+  x.strokeStyle = 'rgba(255,200,140,.2)'; x.lineWidth = 1; x.beginPath();
+  for (let i = -8; i <= 8; i++) { x.moveTo(W/2 + i*W*.07, top); x.lineTo(W/2 + i*W*.22, H); }
+  for (let k = 1; k <= 7; k++) { const y = top + depth*(k/7)**1.6; x.moveTo(0, y); x.lineTo(W, y); }
+  x.stroke();
+  x.fillStyle = '#c99a6a'; x.fillRect(0, top - 3, W, 5);
+  for (const lx of [W*.07, W*.93]) {   // two street lamps and their pools of light
+    for (const [y, r, a] of [[top - H*.1, H*.07, .75], [top + depth*.3, H*.13, .28]]) {
+      const l = x.createRadialGradient(lx, y, 0, lx, y, r);
+      l.addColorStop(0, `rgba(255,200,110,${a})`); l.addColorStop(1, 'rgba(255,200,110,0)');
+      x.fillStyle = l; x.fillRect(lx - r, y - r, r*2, r*2);
+    }
+    x.fillStyle = '#0b0710'; x.fillRect(lx - 2, top - H*.1, 4, H*.1 + depth*.3);
+    x.fillStyle = '#ffe7a8'; x.beginPath(); x.arc(lx, top - H*.1, 6, 0, 7); x.fill();
+  }
+  for (let i = 0; i < 70; i++) {   // petals on the stones, a few still drifting down
+    const falling = i < 12;
+    const px = (i*.7549 % 1)*W + Math.sin(t*.001 + i)*(falling ? 14 : 0);
+    const py = falling ? top - H*.12 + ((t*.02 + i*47) % (depth + H*.12)) : top + 8 + (i*.5698 % 1)*(depth - 12);
+    x.fillStyle = ['#d8486b','#ff7a96','#a82c52'][i % 3];
+    x.beginPath(); x.ellipse(px, py, 4.5, 2.4, i + (falling ? t*.002 : 0), 0, 7); x.fill();
+  }
+}
 function couple(t, H0){
   const s = Math.min(H*.27, W*.55), sway = Math.sin(t*.001)*.008;
   let k = held === null ? 0 : Math.min((t - held)/1600, 1); k = k*k*(3 - 2*k);
   const him = -s*(.25 - .11*k), her = s*(.25 - .11*k);
-  x.fillStyle = '#0b0710'; x.fillRect(0, H0, W, H - H0);
+  walkway(t, H0);
   x.save(); x.translate(W/2, H0 + s*.06);
   figure(HIM, him, .008 + sway, s);
   figure(HER, her, -.055*k + sway, s);
@@ -433,11 +460,15 @@ function frame(t){
   }
   // the wish appears after the zoom-out
   if (party) {
-    let size = Math.min(W*.12, H*.085);
+    let size = Math.min(W*.11, H*.052);
     x.globalAlpha = Math.min((t - held - 1600)/1500, 1);
     x.textAlign = 'center'; x.font = `${size}px 'Great Vibes', cursive`;
     x.fillStyle = '#fff0c4'; x.shadowColor = '#ff7a3d'; x.shadowBlur = 18;
-    x.fillText(WISH, cx, size*1.2 + 10);
+    // two lines, shrunk if needed so it never leaves the screen
+    const lines = [WISH.replace(/ \d+$/, ''), (WISH.match(/\d+$/) || [''])[0]];
+    const widest = Math.max(...lines.map(l => x.measureText(l).width));
+    if (widest > W*.86) { size *= W*.86/widest; x.font = `${size}px 'Great Vibes', cursive`; }
+    lines.forEach((l, n) => x.fillText(l, W/2, H*.02 + size*(1 + n*1.05)));
     x.shadowBlur = 0; x.globalAlpha = 1;
   }
   // 365 stars, one for each day of 2027
