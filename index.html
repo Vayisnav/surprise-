@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Happy New Year from Paris</title>
+<meta name="claude:search" content="An animated night scene of the Eiffel Tower with New Year fireworks, a lake with reflections, and people crossing a bridge to look at the tower. Tap the sky to launch fireworks.">
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Cormorant+Garamond:ital,wght@1,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;overflow:hidden;background:#070b24}
+canvas{display:block;width:100%;height:100%;cursor:pointer;touch-action:none}
+#gift{position:fixed;inset:0;display:flex;flex-direction:column;gap:24px;align-items:center;justify-content:center;background:#070b24;color:#ffe3a1;font:2rem 'Great Vibes',cursive;text-align:center;transition:opacity 1s,visibility 1s}
+#gift.open{opacity:0;visibility:hidden}
+#gift button{font:2.2rem 'Great Vibes',cursive;padding:14px 36px;border:0;border-radius:40px;background:#ffc54d;color:#2a1640;cursor:pointer;box-shadow:0 0 30px #ff9d2e}
+#hold{position:fixed;left:50%;bottom:calc(4% + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;font:1.5rem 'Great Vibes',cursive;padding:6px 24px;border:1px solid #ffd36b;border-radius:30px;background:#1a0f2e;color:#ffe3a1;cursor:pointer;box-shadow:0 0 18px #ff7ac0}
+#box,#ask button{font:1.6rem 'Great Vibes',cursive;border:0;border-radius:30px;padding:8px 30px;background:#ffc54d;color:#2a1640;cursor:pointer}
+#box{position:fixed;left:50%;bottom:calc(4% + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;white-space:nowrap;box-shadow:0 0 18px #ff9d2e}
+#ask{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);display:none;box-sizing:border-box;width:min(86vw,340px);padding:26px 18px;border:1px solid #ffd36b;border-radius:24px;background:rgba(20,10,38,.94);color:#ffe3a1;font:2.3rem 'Great Vibes',cursive;text-align:center;box-shadow:0 0 34px #ff7ac0}
+#ask div+div{display:flex;gap:16px;justify-content:center;margin-top:20px}
+#fly,#wish{position:fixed;left:50%;bottom:calc(4% + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;white-space:nowrap;font:1.6rem 'Great Vibes',cursive;border:0;border-radius:30px;padding:8px 30px;background:#ffc54d;color:#2a1640;cursor:pointer;box-shadow:0 0 18px #ff9d2e}
+#vow{position:fixed;left:50%;top:22%;transform:translateX(-50%);display:none;box-sizing:border-box;width:min(90vw,460px);padding:12px 16px;border-radius:20px;background:rgba(20,10,38,.75);color:#ffe3a1;font:1.8rem 'Great Vibes',cursive;text-align:center;pointer-events:none}
+#vow span{display:inline-block;opacity:0;animation:rise 1.2s ease-out forwards}
+@keyframes rise{from{opacity:0;transform:translateY(18px) scale(1.5);text-shadow:0 0 30px #fff}to{opacity:1;transform:none;text-shadow:0 0 10px #ff7ac0}}
+#ask{animation:appear 1.4s ease-out}
+@keyframes appear{from{opacity:0;transform:translate(-50%,-30%) scale(.7)}to{opacity:1;transform:translate(-50%,-50%)}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Eiffel Tower with New Year fireworks above a lake"></canvas>
+<button id="hold">Hold me</button>
+<div id="vow">Shall we start this year again, together in every situation and every second?</div>
+<button id="fly">🏮 Fly our lantern</button>
+<button id="wish">✨ Make a wish</button>
+
+<div id="gift">
+  <div>I have a surprise for you</div>
+  <button id="open">Touch to open 🎁</button>
+</div>
+<script>
+const WISH = "Happy New Year 2027";   // change your wish here
+
+const c = document.getElementById('c'), x = c.getContext('2d');
+const fx = document.createElement('canvas'), f = fx.getContext('2d');   // fireworks with trails
+let W, H, d, sparks = [], start = null, last = 0, nextBurst = 0;
+const R = (a, b) => a + Math.random() * (b - a);
+
+function resize(){
+  d = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  for (const k of [c, fx]) { k.width = W*d; k.height = H*d; }
+  x.setTransform(d,0,0,d,0,0); f.setTransform(d,0,0,d,0,0);
+}
+addEventListener('resize', resize); resize();
+
+const add = (px,py,vx,vy,color,decay,g) => sparks.push({x:px,y:py,vx,vy,color,decay,g,life:1});
+
+function burst(px, py, size){
+  const color = ['#ff3b5c','#4f7bff','#ffd27a','#ffffff','#ff6ad5'][Math.floor(R(0,5))];
+  for (let i = 0; i < 80; i++) {
+    const a = i/80*6.283, v = size * (i%4 ? R(.75,1) : .5);
+    add(px, py, Math.cos(a)*v, Math.sin(a)*v, i%4 ? color : '#fff0c0', R(.009,.016), .025);
+  }
+  flashes.push({x:px, y:py, color, life:1});
+}
+c.addEventListener('pointerdown', e => { if (lit === null || lit >= PTS.length) fire(e.clientX, e.clientY, 4); });
+
+// outer edge of the tower: [height, half-width] as fractions of total height
+const OUT = [[0,.235],[.06,.198],[.12,.165],[.18,.140],[.25,.112],[.33,.090],[.42,.068],[.50,.056],[.57,.048],[.66,.037],[.75,.029],[.84,.022],[.91,.018]];
+const at = (tab, y) => { let i = 1; while (i < tab.length-1 && tab[i][0] < y) i++;
+  const [y0,a] = tab[i-1], [y1,b] = tab[i]; return a + (b-a)*(y-y0)/(y1-y0); };
+
+function tower(cx, base, h, colored){
+  const col = y => !colored ? (y<.33?'#e8a02c':'#ffc552') : y<.33 ? '#c65ad0' : y<.57 ? '#6f7cff' : y<.8 ? '#ff5fa2' : '#ffc552';
+  const line = (x1,y1,x2,y2) => { x.moveTo(cx+x1*h, base-y1*h); x.lineTo(cx+x2*h, base-y2*h); };
+  const inner = y => y < .33 ? Math.max(.14 - y*.34, .03) : 0;   // gap between the legs
+  x.save(); x.lineCap = 'round';
+  let y = 0;
+  while (y < .905) {
+    const n = Math.min(y + Math.max(.014, at(OUT,y)*.22), .91);
+    const o1 = at(OUT,y), o2 = at(OUT,n), i1 = inner(y), i2 = inner(n), c = col(y);
+    x.strokeStyle = c; x.shadowColor = c; x.shadowBlur = 8;
+    for (const s of [-1,1]) {
+      x.lineWidth = Math.max(1.6, h*.006); x.beginPath();
+      line(s*o1,y,s*o2,n); if (y < .33) line(s*i1,y,s*i2,n); x.stroke();
+      x.lineWidth = .9; x.beginPath();
+      const m1 = (o1+i1)/2, m2 = (o2+i2)/2;
+      line(s*o1,y,s*m2,n); line(s*m1,y,s*o2,n); line(s*m1,y,s*i2,n); line(s*i1,y,s*m2,n);
+      line(s*i1,y,s*o1,y); line(s*m1,y,s*m2,n);
+      x.stroke();
+    }
+    y = n;
+  }
+  // great arch with its struts
+  x.strokeStyle = col(0); x.shadowColor = col(0);
+  for (const [w,top] of [[.138,.150],[.152,.170]]) {
+    x.lineWidth = Math.max(1.5,h*.004); x.beginPath();
+    x.ellipse(cx, base - h*.02, w*h, (top-.02)*h, 0, Math.PI, 0); x.stroke();
+  }
+  x.lineWidth = 1; x.beginPath();
+  for (let k = 0; k <= 24; k++) { const a = Math.PI*k/24, co = Math.cos(a), si = Math.sin(a);
+    line(co*.138, .02+si*.13, co*.152, .02+si*.15); }
+  x.stroke();
+  // three platforms with railings and lamps
+  for (const [py,th] of [[.182,.026],[.33,.018],[.905,.014]]) {
+    const w = at(OUT,py)*1.12;
+    x.shadowBlur = 16; x.shadowColor = '#ffcf6a'; x.fillStyle = '#c98a2a';
+    x.fillRect(cx-w*h, base-(py+th)*h, 2*w*h, th*h);
+    x.fillStyle = '#fff3c4';
+    for (let k = -w; k <= w; k += .014) x.fillRect(cx+k*h, base-(py+th*.65)*h, 2, Math.max(2,th*h*.35));
+  }
+  // top cabin, antenna and beacon
+  x.fillStyle = '#ffd36b'; x.fillRect(cx-h*.012, base-h*.95, h*.024, h*.032);
+  x.strokeStyle = '#ffd36b'; x.lineWidth = 2; x.beginPath(); line(0,.95,0,1.04); x.stroke();
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(cx, base-h*1.04, 3, 0, 7); x.fill();
+  // sparkling bulbs
+  for (let i = 0; i < 90; i++) {
+    const sy = (i*.6180339) % .9;
+    if (Math.sin(performance.now()*.007 + i*9) > .85)
+      x.fillRect(cx + Math.sin(i*12.9)*at(OUT,sy)*h, base - sy*h, 2, 2);
+  }
+  x.restore();
+}
+
+// the two of you, seen from behind. Units: 1 = his height, origin at the feet
+const HIM = {
+  legs: new Path2D('M-.085,-.50 L-.092,-.27 L-.082,-.02 L-.10,0 L-.035,0 L-.035,-.03 L-.012,-.27 L0,-.43 L.012,-.27 L.035,-.03 L.035,0 L.10,0 L.082,-.02 L.092,-.27 L.085,-.50 Z'),
+  body: new Path2D('M-.028,-.865 C-.035,-.835 -.085,-.835 -.125,-.805 C-.155,-.78 -.155,-.72 -.160,-.66 L-.172,-.50 C-.178,-.44 -.140,-.43 -.135,-.48 L-.112,-.66 C-.100,-.60 -.098,-.54 -.108,-.44 C-.04,-.425 .04,-.425 .108,-.44 C.098,-.54 .100,-.60 .112,-.70 C.135,-.73 .150,-.76 .125,-.805 C.085,-.835 .035,-.835 .028,-.865 Z'),
+  head: new Path2D('M-.028,-.86 C-.052,-.875 -.066,-.91 -.062,-.945 C-.070,-.95 -.066,-.92 -.055,-.918 C-.072,-1.02 .072,-1.02 .055,-.918 C.066,-.92 .070,-.95 .062,-.945 C.066,-.91 .052,-.875 .028,-.86 Z')
+};
+const HER = {
+  legs: new Path2D('M-.055,-.28 L-.045,-.14 L-.040,-.02 L-.055,0 L-.015,0 L-.012,-.14 L-.008,-.28 Z M.008,-.28 L.012,-.14 L.015,0 L.055,0 L.040,-.02 L.045,-.14 L.055,-.28 Z'),
+  body: new Path2D('M-.022,-.785 C-.035,-.76 -.075,-.76 -.098,-.73 C-.105,-.71 -.088,-.67 -.077,-.62 C-.060,-.56 -.055,-.53 -.070,-.48 C-.092,-.42 -.115,-.34 -.130,-.25 C-.05,-.225 .05,-.225 .130,-.25 C.115,-.34 .092,-.42 .070,-.48 C.055,-.53 .060,-.56 .077,-.62 L.097,-.46 C.100,-.42 .128,-.42 .125,-.46 C.112,-.60 .118,-.69 .098,-.73 C.075,-.76 .035,-.76 .022,-.785 Z'),
+  head: new Path2D('M0,-.915 C-.055,-.915 -.072,-.865 -.066,-.815 C-.062,-.76 -.095,-.70 -.078,-.60 C-.055,-.625 -.04,-.59 -.015,-.615 C.01,-.585 .04,-.63 .075,-.60 C.095,-.70 .062,-.76 .066,-.815 C.072,-.865 .055,-.915 0,-.915 Z')
+};
+let glow = '#ffae2b';
+
+function figure(p, px, lean, s){
+  x.save(); x.translate(px, 0); x.rotate(lean); x.scale(s, s);
+  for (const part of [p.legs, p.body, p.head]) {
+    x.fillStyle = '#0b0710'; x.fill(part);
+    x.save(); x.clip(part);            // light from the tower along the edges
+    x.strokeStyle = glow; x.lineWidth = .012; x.globalAlpha = .75;
+    x.shadowColor = glow; x.shadowBlur = 8; x.stroke(part); x.restore();
+  }
+  x.restore();
+}
+
+let held = null, flown = null, finale = null, starAt = null, wishedAt = null, lit = null, doneAt = null;
+// lifelike portrait that fades in over the finished stars
+function portrait(alpha){
+  const w = Math.min(W*.82, 380), h = H*.42, X = u => W/2 - w/2 + u*w, Y = v => H*.15 + v*h;
+  const shape = (fill, start, curves) => {
+    x.beginPath(); x.moveTo(X(start[0]), Y(start[1]));
+    for (const [a,b,c,d,e,f] of curves) x.bezierCurveTo(X(a),Y(b),X(c),Y(d),X(e),Y(f));
+    x.fillStyle = fill; x.fill();
+  };
+  const limb = (color, width, a, b, c) => { x.strokeStyle = color; x.lineWidth = width*w; x.beginPath(); x.moveTo(X(a[0]),Y(a[1])); x.quadraticCurveTo(X(b[0]),Y(b[1]),X(c[0]),Y(c[1])); x.stroke(); };
+  const dot = (color, u, v, rx, ry, rot = 0) => { x.fillStyle = color; x.beginPath(); x.ellipse(X(u), Y(v), rx*w, ry*w, rot, 0, 7); x.fill(); };
+  const cloth = (top, bottom, a, b) => { const g = x.createLinearGradient(0, Y(a), 0, Y(b)); g.addColorStop(0, top); g.addColorStop(1, bottom); return g; };
+  const skin = '#c98d68', hairGrey = '#cfcfd8', hairDark = '#2b1a1c';
+  x.save(); x.globalAlpha = alpha; x.lineCap = 'round'; x.shadowColor = '#bcd4ff'; x.shadowBlur = 14;
+  // Avva: saree, pallu, grey bun
+  limb(skin, .045, [.21,.42], [.12,.53], [.13,.66]);
+  shape(cloth('#8a2f5c','#4a1b45',.36,.96), [.23,.39], [[.20,.50,.27,.56,.25,.62],[.20,.72,.17,.86,.13,.95],[.22,.98,.36,.98,.45,.95],[.41,.82,.40,.70,.37,.61],[.38,.54,.45,.48,.43,.40],[.38,.35,.28,.35,.23,.39]]);
+  shape('#b8487a', [.21,.40], [[.27,.47,.33,.57,.40,.63],[.42,.59,.40,.56,.40,.54],[.36,.48,.32,.40,.28,.37],[.25,.37,.22,.38,.21,.40]]);
+  limb('#f2c25c', .010, [.13,.945], [.29,.975], [.45,.945]);
+  limb('#f2c25c', .008, [.22,.40], [.31,.52], [.40,.625]);
+  for (const u of [.22,.28,.34]) limb('rgba(255,255,255,.16)', .005, [u+.04,.64], [u,.80], [u-.02,.93]);
+  limb(skin, .040, [.315,.28], [.31,.32], [.31,.36]);
+  dot(skin, .335, .20, .068, .082, .15);
+  dot(hairGrey, .312, .155, .074, .048, -.25); dot(hairGrey, .268, .21, .034, .060, .1); dot(hairGrey, .235, .245, .042, .040);
+  dot('#a3152f', .383, .178, .007, .007); dot(hairDark, .372, .198, .008, .005);
+  limb('#8a4a3a', .006, [.362,.240], [.378,.248], [.390,.236]);
+  limb(skin, .040, [.41,.43], [.45,.59], [.55,.67]);
+  // the little girl: frock and two pigtails
+  limb(skin, .030, [.79,.65], [.86,.70], [.87,.77]);
+  limb(skin, .030, [.70,.85], [.69,.91], [.68,.96]); limb(skin, .030, [.76,.85], [.77,.91], [.78,.96]);
+  dot('#5a2436', .672, .968, .026, .013); dot('#5a2436', .790, .968, .026, .013);
+  shape(cloth('#ffd36b','#f2766b',.62,.88), [.68,.63], [[.69,.68,.70,.72,.69,.755],[.66,.79,.63,.83,.61,.865],[.68,.90,.78,.90,.85,.865],[.83,.83,.80,.79,.77,.755],[.76,.72,.77,.68,.79,.63],[.76,.605,.71,.605,.68,.63]]);
+  limb('#fff0c4', .008, [.69,.755], [.73,.765], [.77,.755]);
+  limb(skin, .030, [.68,.65], [.61,.69], [.55,.67]);
+  limb(skin, .026, [.73,.57], [.73,.59], [.73,.62]);
+  dot(skin, .728, .535, .054, .062, -.2);
+  dot(hairDark, .737, .505, .060, .040, .2); dot(hairDark, .662, .545, .022, .042, .35); dot(hairDark, .798, .545, .022, .042, -.35);
+  dot('#ff5f8f', .672, .515, .012, .012); dot('#ff5f8f', .790, .515, .012, .012);
+  dot(hairDark, .707, .532, .007, .007);
+  limb('#8a4a3a', .005, [.695,.565], [.710,.578], [.728,.570]);
+  dot(skin, .55, .67, .024, .022);
+  x.restore();
+}
+// constellation: [x, y, star it connects to]
+const PTS = [[.33,.19],[.31,.34,0],[.19,.40,1],[.12,.66,2],[.43,.41,1],[.55,.67,4],[.28,.61,1],[.15,.95,6],[.41,.95,6],[.66,.65,5],[.73,.63,9],[.73,.53,10],[.80,.65,10],[.88,.77,12],[.73,.76,10],[.63,.87,14],[.83,.87,14],[.68,.97,15],[.78,.97,16]];
+function spot(i){ const w = Math.min(W*.82, 380); return [W/2 - w/2 + PTS[i][0]*w, H*.15 + PTS[i][1]*H*.42]; }
+function connect(e){
+  if (lit === null || lit >= PTS.length) return;
+  const [px, py] = spot(lit);
+  if (Math.hypot(e.clientX - px, e.clientY - py) > 34) return;
+  if (++lit === PTS.length) doneAt = performance.now();
+  if (lit === PTS.length) for (let i = 0; i < 10; i++)
+    setTimeout(() => fire(R(W*.08, W*.92), R(H*.06, H*.25), R(3,5)), 800 + i*200);
+}
+c.addEventListener('pointerdown', connect);
+c.addEventListener('pointermove', connect);
+function couple(t, H0){
+  const s = Math.min(H*.27, W*.55), sway = Math.sin(t*.001)*.008;
+  let k = held === null ? 0 : Math.min((t - held)/1600, 1); k = k*k*(3 - 2*k);
+  const him = -s*(.25 - .11*k), her = s*(.25 - .11*k);
+  x.fillStyle = '#0b0710'; x.fillRect(0, H0, W, H - H0);
+  x.save(); x.translate(W/2, H0 + s*.06);
+  figure(HIM, him, .008 + sway, s);
+  figure(HER, her, -.055*k + sway, s);
+  // inner arms: hang down, then reach out until the hands meet
+  const arm = (sx, sy, hx) => {
+    const tx = hx*(1 - k), ty = -s*(.46 + .01*k);
+    x.beginPath(); x.moveTo(sx, sy); x.quadraticCurveTo((sx + tx)/2, -s*.56, tx, ty);
+    x.strokeStyle = glow; x.lineWidth = s*.042; x.stroke();
+    x.strokeStyle = '#0b0710'; x.lineWidth = s*.034; x.stroke();
+    x.fillStyle = '#0b0710'; x.beginPath(); x.arc(tx, ty, s*.022, 0, 7); x.fill();
+  };
+  x.lineCap = 'round';
+  arm(him + s*.095, -s*.78, him + s*.15);
+  arm(her - s*.07, -s*.72, her - s*.12);
+  // sky lantern: held in your joined hands, then released
+  if (held !== null && t - held > 1600) {
+    const up = flown === null ? 0 : Math.min((t - flown)*H*.00011, H*.5);
+    const w = s*.11*(1 - up/H*.6), ly = -s*.48 - up - w*1.7, lx = Math.sin(t*.0015)*up*.04;
+    x.save(); x.globalAlpha = Math.max(0, 1 - Math.max(0, up - H*.3)/(H*.2)); x.shadowColor = '#ff9d2e'; x.shadowBlur = 30;
+    const g = x.createLinearGradient(0, ly, 0, ly + w*1.7);
+    g.addColorStop(0, '#ff7a2e'); g.addColorStop(1, '#ffe08a');
+    x.fillStyle = g; x.beginPath();
+    x.moveTo(lx - w*.55, ly + w*1.7);
+    x.bezierCurveTo(lx - w*1.1, ly + w*.7, lx - w*.9, ly, lx, ly);
+    x.bezierCurveTo(lx + w*.9, ly, lx + w*1.1, ly + w*.7, lx + w*.55, ly + w*1.7);
+    x.fill();
+    x.fillStyle = '#fff6c8'; x.beginPath(); x.ellipse(lx, ly + w*1.65, w*.3, w*.18, 0, 0, 7); x.fill();
+    x.restore();
+  }
+  x.restore();
+}
+
+let rockets = [], flashes = [];
+function fire(tx, ty, size){ rockets.push({x:tx + R(-30,30), y:H*.66, tx, ty, size}); }
+
+// glowing star sprites, drawn once
+const sprite = color => { const k = document.createElement('canvas'); k.width = k.height = 48; const q = k.getContext('2d');
+  const g = q.createRadialGradient(24,24,0,24,24,24); g.addColorStop(0,'#fff'); g.addColorStop(.18,color); g.addColorStop(1,'transparent');
+  q.fillStyle = g; q.fillRect(0,0,48,48); return k; };
+const SPRITES = ['#ffd36b','#9fc0ff','#ff9ad0'].map(sprite);
+let shape = [], shapeFor = '';
+function digits(){   // 365 points that spell 2027
+  const k = document.createElement('canvas'); k.width = 300; k.height = 110; const q = k.getContext('2d');
+  q.font = "700 118px 'Cormorant Garamond', serif"; q.textAlign = 'center'; q.fillText('2027', 150, 92);
+  const data = q.getImageData(0,0,300,110).data, pts = [];
+  for (let y = 0; y < 110; y += 2) for (let px = 0; px < 300; px += 2) if (data[(y*300+px)*4+3] > 128) pts.push([px/300, y/110]);
+  return Array.from({length:365}, (_, i) => pts[Math.floor(i*pts.length/365)] || [.5,.5]);
+}
+function yearSky(t, age){
+  const ease = v => { v = Math.min(Math.max(v,0),1); return v*v*(3 - 2*v); };
+  if (shapeFor !== W+'x'+H) { shape = digits(); shapeFor = W+'x'+H; }
+  const fade = ease(age/2);
+  x.save();
+  const bg = x.createLinearGradient(0,0,0,H); bg.addColorStop(0,'#05031a'); bg.addColorStop(.55,'#1d0f45'); bg.addColorStop(1,'#3d1446');
+  x.globalAlpha = fade*.97; x.fillStyle = bg; x.fillRect(0,0,W,H);
+  x.globalCompositeOperation = 'lighter';
+  for (const [u,v,col] of [[.2,.25,'90,70,220'],[.82,.42,'220,60,150'],[.5,.75,'255,150,70']]) {   // nebula clouds
+    const cx = W*u + Math.sin(t*.0003 + u*9)*30, cy = H*v, g = x.createRadialGradient(cx,cy,0,cx,cy,W*.7);
+    g.addColorStop(0,`rgba(${col},.22)`); g.addColorStop(1,`rgba(${col},0)`);
+    x.globalAlpha = fade; x.fillStyle = g; x.fillRect(0,0,W,H);
+  }
+  const days = Math.min(Math.max(Math.floor((age - 2)*40),0),365), gather = ease((age - 12)/3.5);
+  const bw = Math.min(W*.92, 520), bh = bw*110/300;
+  for (let i = 0; i < days; i++) {
+    const arrive = ease((age - 2 - i/40)/.9);   // each star flies out from the centre
+    const sx = W*(.04 + .92*((i*.7548776) % 1)), sy = H*(.05 + .62*((i*.5698403) % 1));
+    let px = W/2 + (sx - W/2)*arrive, py = H*.4 + (sy - H*.4)*arrive;
+    px += (W/2 + (shape[i][0] - .5)*bw - px)*gather;
+    py += (H*.38 + (shape[i][1] - .5)*bh - py)*gather;
+    const size = ((i % 13 ? 9 : 20)*(1 - gather) + 10*gather) * (.8 + .25*Math.sin(t*.004 + i));
+    x.globalAlpha = 1; x.drawImage(SPRITES[i % 7 ? (i % 3 ? 0 : 1) : 2], px - size/2, py - size/2, size, size);
+  }
+  x.globalCompositeOperation = 'source-over';
+  x.textAlign = 'center'; x.shadowColor = '#ff9d2e'; x.shadowBlur = 20; x.fillStyle = '#ffe3a1';
+  if (days > 0) {
+    x.globalAlpha = 1;
+    x.font = `italic 600 ${Math.min(W*.2, 92)}px 'Cormorant Garamond', serif`; x.fillText(days, W/2, H*.75);
+    x.font = `italic 600 ${Math.min(W*.055, 24)}px 'Cormorant Garamond', serif`; x.fillText(days < 365 ? 'days of 2027' : 'days, and 365 stars', W/2, H*.79);
+  }
+  x.globalAlpha = ease((age - 15)/2); x.shadowColor = '#ff7ac0'; x.fillStyle = '#fff';
+  x.font = `${Math.min(W*.09, 40)}px 'Great Vibes', cursive`;
+  x.fillText('I want all of these with you', W/2, H*.88);
+  x.globalAlpha = ease((age - 18)/2); x.fillStyle = '#ffd9ec';
+  x.font = `italic 600 ${Math.min(W*.052, 24)}px 'Cormorant Garamond', serif`;
+  x.fillText('Take care, and don’t allow anyone to hurt you.', W/2, H*.94);
+  x.restore();
+}
+
+function frame(t){
+  requestAnimationFrame(frame);
+  const dt = Math.min((t - last)/16.7, 3) || 1; last = t;
+  const time = start === null ? 0 : (t - start)/1000;
+
+  // camera: starts close on the tower, then zooms out
+  let z = Math.min(Math.max((time - 2)/2.5, 0), 1); z = z*z*(3 - 2*z);
+  const base = H*(.93 - .27*z), th = Math.min(H*(.78 - .28*z), W*(1.55 - .35*z)), cx = W/2;
+  const party = held !== null && t - held > 1600;   // after the hands meet
+  const colored = party;
+  if (time > 4.5 && held === null) holdBtn.style.display = 'block';
+
+  const sky = x.createRadialGradient(cx, base - th*.5, 0, cx, base - th*.5, H*.7);
+  sky.addColorStop(0, colored ? '#3a1442' : '#3a1420'); sky.addColorStop(1,'#07050f');
+  x.fillStyle = sky; x.fillRect(0,0,W,H);
+
+  // golden waterfalls pouring from the tower
+  if (party) for (const y of [.18,.33,.57]) for (let i = 0; i < 2; i++) {
+    const s = Math.random() < .5 ? -1 : 1, edge = y < .2 ? .14 : y < .4 ? .10 : .045;
+    add(cx + s*th*edge*R(.6,1), base - th*y, s*R(.3,2), -R(.5, y > .5 ? 4 : 2.5), colored && y > .5 ? '#ff5a7a' : '#ffce7a', .017, .06);
+  }
+  if (party && t > nextBurst && (lit === null || lit >= PTS.length)) {
+    nextBurst = t + 260;
+    fire(cx + R(-.33,.33)*th, base - th*R(.65,1.05), th*R(.0045,.009));
+  }
+
+  for (const r of rockets) {
+    r.x += (r.tx - r.x)*.08*dt; r.y -= H*.014*dt;
+    add(r.x, r.y, R(-.3,.3), R(.3,1.2), '#ffdc9a', .06, .02);
+    if (r.y <= r.ty) { r.done = true; burst(r.x, r.y, r.size); }
+  }
+  rockets = rockets.filter(r => !r.done);
+  for (const q of flashes) {
+    q.life -= .04*dt; if (q.life <= 0) continue;
+    const g = x.createRadialGradient(q.x,q.y,0,q.x,q.y,H*.22);
+    g.addColorStop(0, q.color); g.addColorStop(1, 'transparent');
+    x.globalAlpha = q.life*.3; x.fillStyle = g; x.fillRect(0,0,W,H); x.globalAlpha = 1;
+  }
+  flashes = flashes.filter(q => q.life > 0);
+  x.fillStyle = '#fff';
+  for (let i = 0; i < 80; i++) { x.globalAlpha = .3 + .3*Math.sin(t*.002 + i*5); x.fillRect((i*137.5) % W, (i*89.3) % (H*.6), 1.4, 1.4); }
+  x.globalAlpha = 1;
+
+  f.globalCompositeOperation = 'destination-out';
+  f.fillStyle = `rgba(0,0,0,${.16*dt})`; f.fillRect(0,0,W,H);
+  f.globalCompositeOperation = 'lighter';
+  for (const p of sparks) {
+    const ox = p.x, oy = p.y;
+    p.vx *= .985; p.vy = p.vy*.985 + p.g*dt; p.x += p.vx*dt; p.y += p.vy*dt; p.life -= p.decay*dt;
+    f.strokeStyle = p.color; f.globalAlpha = Math.max(p.life,0); f.lineWidth = 1.8;
+    f.beginPath(); f.moveTo(ox,oy); f.lineTo(p.x,p.y); f.stroke();
+  }
+  f.globalAlpha = 1; sparks = sparks.filter(p => p.life > 0);
+
+  x.drawImage(fx,0,0,W,H);
+  tower(cx, base, th, colored);
+  x.globalAlpha = .35; x.drawImage(fx,0,0,W,H); x.globalAlpha = 1;   // sparks in front
+
+  // river with light streaks
+  const bh = H*.05, river = base + bh;
+  x.fillStyle = '#1a0f2e'; x.fillRect(0, base, W, H - base);
+  for (let i = 0; i < 90; i++) {
+    x.fillStyle = ['#ff4f7a','#ffb648','#5b6dff'][i%3]; x.globalAlpha = .5;
+    x.fillRect((i*97 % W) + Math.sin(t*.002 + i)*6, river + (i*13 % (H*.09)), 14, 2);
+  }
+  x.globalAlpha = .4;
+  for (let y = 0; y < H*.09; y += 3) {
+    const sy = base - y*3;
+    x.drawImage(c, 0, Math.max(sy,0)*d, c.width, 3*d, Math.sin(y*.3 + t*.004)*(2 + y*.08), river + y, W, 3);
+  }
+  x.globalAlpha = 1;
+
+  // stone arch bridge
+  x.fillStyle = '#b98a58'; x.fillRect(0, base, W, bh);
+  x.fillStyle = '#1a0f2e';
+  for (let a = 30; a < W + 60; a += 80) { x.beginPath(); x.ellipse(a, river, 30, bh*.7, 0, Math.PI, 0); x.fill(); }
+  x.fillStyle = '#ffe7a8';
+  for (let a = 8; a < W; a += 40) x.fillRect(a, base - 4, 3, 5);
+
+  glow = colored ? '#ff7ac0' : '#ffc060';
+  couple(t, river + H*.09);
+  // finale: lanterns rise from the river until they fill the sky
+  if (finale !== null) for (let i = 0; i < 45; i++) {
+    const age = (t - finale)/1000 - i*.12;
+    if (age < 0) continue;
+    const w = 6 + (i*7 % 11), travel = H*.75 + 60;
+    const ly = H*.72 - (age*(20 + w*2.5)) % travel;
+    const lx = (i*.6180339 % 1)*W + Math.sin(age + i)*12;
+    x.save(); x.globalAlpha = Math.min(age, 1)*.9 * (wishedAt === null ? 1 : Math.max(0, 1 - (t - wishedAt)/2500)); x.shadowColor = '#ff9d2e'; x.shadowBlur = 18;
+    x.fillStyle = i%3 ? '#ffb347' : '#ffd27a';
+    x.beginPath(); x.moveTo(lx - w*.4, ly + w*1.4);
+    x.quadraticCurveTo(lx - w, ly, lx, ly);
+    x.quadraticCurveTo(lx + w, ly, lx + w*.4, ly + w*1.4);
+    x.fill(); x.restore();
+  }
+
+  // shooting star, crossing the sky every 3 seconds
+  if (starAt !== null) {
+    const q = ((t - starAt) % 3000)/1300;
+    if (q >= 0 && q < 1) {
+      const sx = W*(.05 + .85*q), sy = H*(.06 + .18*q), tx = sx - W*.22, ty = sy - H*.047;
+      const g = x.createLinearGradient(tx, ty, sx, sy);
+      g.addColorStop(0, 'transparent'); g.addColorStop(1, '#fff');
+      x.save(); x.globalAlpha = Math.sin(q*Math.PI); x.strokeStyle = g; x.lineWidth = 3; x.lineCap = 'round';
+      x.beginPath(); x.moveTo(tx, ty); x.lineTo(sx, sy); x.stroke();
+      x.fillStyle = x.shadowColor = '#fff'; x.shadowBlur = 20;
+      x.beginPath(); x.arc(sx, sy, 3.5, 0, 7); x.fill(); x.restore();
+    }
+  }
+  if (lit !== null) {
+    x.fillStyle = 'rgba(7,5,20,.72)'; x.fillRect(0, H*.12, W, H*.52);
+    x.save(); x.strokeStyle = '#bcd4ff'; x.lineWidth = 2; x.shadowColor = '#8fb4ff'; x.shadowBlur = 12;
+    const join = (a, b) => { x.beginPath(); x.moveTo(...spot(a)); x.lineTo(...spot(b)); x.stroke(); };
+    if (lit >= PTS.length) {   // soft starlight fills you both in
+      x.fillStyle = `rgba(150,180,255,${.22 + Math.sin(t*.002)*.07})`;
+      for (const tri of [[2,4,6],[6,7,8],[9,12,14],[14,15,16]]) {
+        x.beginPath(); tri.forEach(i => x.lineTo(...spot(i))); x.fill();
+      }
+    }
+    for (let i = 1; i < lit; i++) join(i, PTS[i][2]);
+    for (const [a, b] of [[6,2],[6,4],[8,7],[14,9],[14,12],[16,15]]) if (lit > Math.max(a, b)) join(a, b);
+    // Grandma's hair bun and the little girl's pigtails
+    const u = Math.min(W*.82, 380);
+    const ring = (cx, cy, r) => { x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke(); };
+    if (lit > 0) { const [hx, hy] = spot(0), r = u*.08; ring(hx, hy, r); ring(hx - r*.95, hy - r*.75, r*.45); }
+    if (lit > 11) { const [hx, hy] = spot(11), r = u*.062; ring(hx, hy, r); ring(hx - r*1.4, hy, r*.4); ring(hx + r*1.4, hy, r*.4); }
+    PTS.forEach((p, i) => {
+      const [px, py] = spot(i), next = i === lit;
+      const size = next ? 7 + Math.sin(t*.008)*3 : i < lit ? 3.5 + Math.sin(t*.004 + i*2)*1.5 : 3;
+      x.fillStyle = i < lit ? '#fff' : next ? '#ffd36b' : 'rgba(255,255,255,.35)';
+      x.beginPath(); x.arc(px, py, size, 0, 7); x.fill();
+    });
+    if (doneAt !== null) portrait(Math.min(Math.max((t - doneAt)/2500, 0), 1));
+    x.fillStyle = '#ffe3a1'; x.textAlign = 'center'; x.font = `italic 600 ${Math.min(W*.065, 30)}px 'Cormorant Garamond', serif`;
+    x.fillText(lit < PTS.length ? 'Connect the glowing stars' : 'You and your Avva, hand in hand', W/2, H*.62);
+    x.restore();
+  }
+  // the wish appears after the zoom-out
+  if (party) {
+    let size = Math.min(W*.12, H*.085);
+    x.globalAlpha = Math.min((t - held - 1600)/1500, 1);
+    x.textAlign = 'center'; x.font = `${size}px 'Great Vibes', cursive`;
+    x.fillStyle = '#fff0c4'; x.shadowColor = '#ff7a3d'; x.shadowBlur = 18;
+    x.fillText(WISH, cx, size*1.2 + 10);
+    x.shadowBlur = 0; x.globalAlpha = 1;
+  }
+  // 365 stars, one for each day of 2027
+  if (doneAt !== null && t - doneAt > 9000) yearSky(t, (t - doneAt - 9000)/1000);
+}
+requestAnimationFrame(frame);
+
+const holdBtn = document.getElementById('hold');
+const flyBtn = document.getElementById('fly'), vow = document.getElementById('vow');
+// show the line word by word
+const say = text => vow.innerHTML = text.split(' ').map((w, i) => `<span style="animation-delay:${i*.35}s">${w}</span>`).join(' ');
+say(vow.textContent);
+const wishBtn = document.getElementById('wish');
+wishBtn.onclick = () => {
+  wishedAt = performance.now();
+  wishBtn.style.display = 'none';
+  say('Close your eyes and make your wish');
+  setTimeout(() => {
+    say('May your wish come true');
+    setTimeout(() => { vow.style.display = 'none'; starAt = null; lit = 0; }, 6000);
+    for (let i = 0; i < 12; i++)
+      setTimeout(() => fire(R(W*.08, W*.92), R(H*.08, H*.4), R(3,5)), i*150);
+  }, 8000);
+};
+flyBtn.onclick = () => {
+  flown = performance.now();
+  flyBtn.style.display = 'none';
+  setTimeout(() => { vow.style.display = 'none'; finale = performance.now(); }, 4800);
+  setTimeout(() => { say('This year and every year, with you'); vow.style.display = 'block'; }, 8000);
+  setTimeout(() => { starAt = performance.now(); wishBtn.style.display = 'block'; }, 12000);
+};
+
+holdBtn.onclick = () => {
+  held = performance.now();
+  holdBtn.style.display = 'none';
+  setTimeout(() => { flyBtn.style.display = vow.style.display = 'block'; }, 6000);
+  for (let i = 0; i < 12; i++)
+    setTimeout(() => fire(R(W*.08, W*.92), R(H*.08, H*.45), R(3,5)), 1600 + i*130);
+};
+
+document.getElementById('open').onclick = () => {
+  document.getElementById('gift').classList.add('open');
+  start = performance.now();
+};
+</script>
+</body>
+</html>
